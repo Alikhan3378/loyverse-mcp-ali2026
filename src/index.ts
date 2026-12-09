@@ -59,8 +59,26 @@ function createServer() {
 
 const handler = createMcpHandler(createServer);
 
+interface Env {
+
+  MCP_API_KEY: string;
+
+}
+
 export default {
-	fetch(request: Request, env: Env, ctx: ExecutionContext) {
-		return handler(request, env, ctx);
-	},
+
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+
+    const auth = request.headers.get("Authorization");
+
+    if (!env.MCP_API_KEY || auth !== `Bearer ${env.MCP_API_KEY}`) {
+
+      return new Response("Unauthorized", { status: 401 });
+
+    }
+
+    return handler(request, env, ctx);
+
+  },
+
 } satisfies ExportedHandler<Env>;
