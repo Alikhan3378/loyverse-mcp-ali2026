@@ -1,86 +1,234 @@
 import { McpServer } from "@modelcontextprotocol/server";
+
 import { createMcpHandler } from "agents/mcp/server";
+
+import { env } from "cloudflare:workers";
+
 import { z } from "zod";
-interface Env {
 
-  MCP_API_KEY: string;
+type Bindings = {
 
-  LOYVERSE_ACCESS_TOKEN: string;
+  MCP_API_KEY?: string;
+
+  LOYVERSE_ACCESS_TOKEN?: string;
+
+};
+
+const bindings = env as unknown as Bindings;
+
+async function loyverseGet(
+
+  resource: string,
+
+  limit: number,
+
+  cursor?: string
+
+) {
+
+  const token = bindings.LOYVERSE_ACCESS_TOKEN;
+
+  if (!token) {
+
+    throw new Error("LOYVERSE_ACCESS_TOKEN is missing");
+
+  }
+
+  const url = new URL(
+
+    `https://api.loyverse.com/v1.0/${resource}`
+
+  );
+
+  url.searchParams.set("limit", String(limit));
+
+  if (cursor) {
+
+    url.searchParams.set("cursor", cursor);
+
+  }
+
+  const response = await fetch(url.toString(), {
+
+    method: "GET",
+
+    headers: {
+
+      Authorization: `Bearer ${token}`,
+
+      Accept: "application/json",
+
+    },
+
+  });
+
+  if (!response.ok) {
+
+    throw new Error(
+
+      `Loyverse API error: ${response.status}`
+
+    );
+
+  }
+
+  return await response.json();
 
 }
 
 function createServer() {
-	const server = new McpServer({
-		name: "Authless Calculator",
-		version: "1.0.0",
-	});
 
-	server.registerTool(
-		"add",
-		{ inputSchema: z.object({ a: z.number(), b: z.number() }) },
-		async ({ a, b }) => ({
-			content: [{ type: "text", text: String(a + b) }],
-		}),
-	);
+  const server = new McpServer({
 
-	server.registerTool(
-		"calculate",
-		{
-			inputSchema: z.object({
-				operation: z.enum(["add", "subtract", "multiply", "divide"]),
-				a: z.number(),
-				b: z.number(),
-			}),
-		},
-		async ({ operation, a, b }) => {
-			let result: number;
-			switch (operation) {
-				case "add":
-					result = a + b;
-					break;
-				case "subtract":
-					result = a - b;
-					break;
-				case "multiply":
-					result = a * b;
-					break;
-				case "divide":
-					if (b === 0)
-						return {
-							content: [
-								{
-									type: "text",
-									text: "Error: Cannot divide by zero",
-								},
-							],
-						};
-					result = a / b;
-					break;
-			}
-			return { content: [{ type: "text", text: String(result) }] };
-		},
-	);
+    name: "Loyverse Store",
 
-	return server;
+    version: "1.0.0",
+
+  });
+
+  const schema = {
+
+    limit: z.number().int().min(1).max(250).optional(),
+
+    cursor: z.string().optional(),
+
+  };
+
+  server.registerTool(
+
+    "list_products",
+
+    {
+
+      description: "Read products and prices from Loyverse",
+
+      inputSchema: schema,
+
+    },
+
+    async ({ limit = 50, cursor }) => ({
+
+      content: [{
+
+        type: "text",
+
+        text: JSON.stringify(
+
+          await loyverseGet("items", limit, cursor)
+
+        ),
+
+      }],
+
+    })
+
+  );
+
+  server.registerTool(
+
+    "list_inventory",
+
+    {
+
+      description: "Read stock levels from Loyverse",
+
+      inputSchema: schema,
+
+    },
+
+    async ({ limit = 50, cursor }) => ({
+
+      content: [{
+
+        type: "text",
+
+        text: JSON.stringify(
+
+          await loyverseGet("inventory", limit, cursor)
+
+        ),
+
+      }],
+
+    })
+
+  );
+
+  server.registerTool(
+
+    "list_customers",
+
+    {
+
+      description: "Read customers from Loyverse",
+
+      inputSchema: schema,
+
+    },
+
+    async ({ limit = 50, cursor }) => ({
+
+      content: [{
+
+        type: "text",
+
+        text: JSON.stringify(
+
+          await loyverseGet("customers", limit, cursor)
+
+        ),
+
+      }],
+
+    })
+
+  );
+
+  server.registerTool(
+
+    "list_sales",
+
+    {
+
+      description: "Read sales receipts from Loyverse",
+
+      inputSchema: schema,
+
+    },
+
+    async ({ limit = 50, cursor }) => ({
+
+      content: [{
+
+        type: "text",
+
+        text: JSON.stringify(
+
+          await loyverseGet("receipts", limit, cursor)
+
+        ),
+
+      }],
+
+    })
+
+  );
+
+  return server;
+
 }
 
 const handler = createMcpHandler(createServer);
 
-interface Env {
-
-  MCP_API_KEY: string;
-
-}
-
 export default {
 
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+  fetch(request: Request, workerEnv: Bindings, ctx: ExecutionContext) {
 
     if (request.method !== "OPTIONS") {
 
-      const auth = request.headers.get("Authorization");
+      const key = workerEnv.MCP_API_KEY;
 
-      const key = (env as unknown as { MCP_API_KEY?: string }).MCP_API_KEY;
+      const auth = request.headers.get("Authorization");
 
       if (!key || auth !== `Bearer ${key}`) {
 
@@ -90,8 +238,8 @@ export default {
 
     }
 
-    return handler(request, env, ctx);
+    return handler(request, workerEnv, ctx);
 
   },
 
-} satisfies ExportedHandler<Env>;
+};
