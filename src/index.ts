@@ -1,6 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
+interface Env {
+
+  MCP_API_KEY: string;
+
+  LOYVERSE_ACCESS_TOKEN: string;
+
+}
 
 function createServer() {
 	const server = new McpServer({
@@ -68,6 +75,12 @@ interface Env {
 export default {
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+
+    if (request.method === "OPTIONS") {
+
+      return handler(request, env, ctx);
+
+    }
 
     const auth = request.headers.get("Authorization");
 
