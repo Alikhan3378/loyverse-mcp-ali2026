@@ -76,17 +76,17 @@ export default {
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 
-    if (request.method === "OPTIONS") {
+    if (request.method !== "OPTIONS") {
 
-      return handler(request, env, ctx);
+      const auth = request.headers.get("Authorization");
 
-    }
+      const key = (env as unknown as { MCP_API_KEY?: string }).MCP_API_KEY;
 
-    const auth = request.headers.get("Authorization");
+      if (!key || auth !== `Bearer ${key}`) {
 
-    if (!env.MCP_API_KEY || auth !== `Bearer ${env.MCP_API_KEY}`) {
+        return new Response("Unauthorized", { status: 401 });
 
-      return new Response("Unauthorized", { status: 401 });
+      }
 
     }
 
